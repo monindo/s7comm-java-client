@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SpotBugs + FindSecBugs exclusions. Every entry names its classes and bug pattern and says why it is safe.
+  Listed and reviewed in STATIC_ANALYSIS.md of s7comm-java-common. Adding, widening or removing an entry is an
+  approval gate (see AGENTS.md): add nothing without a justification here.
+-->
+<FindBugsFilter>
+    <!-- It compares the SHA-256 of the certificate and refuses every other one. The pattern sees only that the list of
+         authorities is empty.
+         Approved by the maintainer on 2026-12-24. -->
+    <Match>
+        <Class name="com.monindo.protocol.s7comm.client.internal.CertificatePin"/>
+        <Bug pattern="WEAK_TRUST_MANAGER"/>
+    </Match>
+</FindBugsFilter>
