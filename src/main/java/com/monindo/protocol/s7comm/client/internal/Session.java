@@ -530,11 +530,11 @@ public final class Session {
             transition(pdu);
             return;
         }
-        if (pdu.type() == Pdu.JOB || pdu.type() == Pdu.USER_DATA && UserData.decode(pdu).kind() != UserData.ANSWER) {
-            if (pdu.type() == Pdu.USER_DATA && subscribed(UserData.decode(pdu))) {
-                return;
-            }
+        if (pdu.type() == Pdu.JOB) {
             diagnostics.emit(DiagnosticEvent.Type.SECURITY_UNEXPECTED, peer, "message that nobody asked for");
+            return;
+        }
+        if (pdu.type() == Pdu.USER_DATA && !solicited(pdu)) {
             return;
         }
         if (late.remove(pdu.reference())) {
@@ -568,6 +568,33 @@ public final class Session {
         backoff.reset();
         p.answer.complete(pdu);
         pump();
+    }
+
+    /**
+     * Whether user data can answer a job. A CPU also sends user data by itself: such a message goes to its subscription
+     * or is dropped, and the connection stays.
+     */
+    private boolean solicited(Pdu pdu) {
+        UserData message;
+        try {
+            message = UserData.decode(pdu);
+        } catch (MalformedMessageException e) {
+            if (flying.containsKey(pdu.reference())) {
+                throw e; // The answer to a job.
+            }
+            if (late.contains(pdu.reference())) {
+                return true; // A late answer: its content does not matter.
+            }
+            undecoded(e);
+            return false;
+        }
+        if (message.kind() == UserData.ANSWER) {
+            return true;
+        }
+        if (!subscribed(message)) {
+            diagnostics.emit(DiagnosticEvent.Type.SECURITY_UNEXPECTED, peer, "message that nobody asked for");
+        }
+        return false;
     }
 
     /** Gives a message to its subscription. A message that does not fit is dropped. */

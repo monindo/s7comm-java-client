@@ -2,6 +2,19 @@
 
 The most important changes of each version, the most recent first.
 
+## 0.2.1 - 2026-12-26
+
+- Fix: when a part of an uploaded block does not decode, the anomaly report holds this part. Before, it held the answer to the end of the
+  upload.
+- Fix: a message that the CPU sends by itself and that does not decode is dropped, with a `SECURITY_MALFORMED` event. Before, it closed
+  the connection.
+- Fix: the request for the next part of a long answer has the right form when the CPU gives its answer the sequence number 0. Before,
+  the client sent the first request again.
+- Fix: when the first values of a subscription do not decode, the client asks the CPU to end the subscription. Before, the CPU kept
+  sending its messages.
+- Fix: `countBlocks` leaves out a block type that the library does not know. Before, the call failed.
+- Fix: S7comm-plus answers with a sparse array of numbers or structures decode. Before, the client refused the whole answer.
+
 ## 0.2.0 - 2026-12-25
 
 First version.

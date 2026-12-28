@@ -39,11 +39,11 @@ public final class CpuService {
      * @return the data of the answer
      */
     public CompletableFuture<S7Data> ask(String what, int group, int subfunction, S7Data data) {
-        return session.run(info -> part(what, UserData.request(group, subfunction, data), new Writer()));
+        return session.run(info -> part(what, UserData.request(group, subfunction, data).pdu(0), new Writer()));
     }
 
-    private CompletableFuture<S7Data> part(String what, UserData request, Writer joined) {
-        return session.submit(request.pdu(0)).thenCompose(pdu -> {
+    private CompletableFuture<S7Data> part(String what, Pdu request, Writer joined) {
+        return session.submit(request).thenCompose(pdu -> {
             if (pdu.type() != Pdu.USER_DATA) {
                 throw new S7ErrorException(what, pdu.error());
             }
@@ -52,7 +52,8 @@ public final class CpuService {
                 throw new S7ErrorException(what, answer.error());
             }
             append(joined, answer.data(), answer.more());
-            return answer.more() ? Session.later(part(what, answer.next(), joined)) : CompletableFuture.completedFuture(joined.data());
+            return answer.more() ? Session.later(part(what, answer.next(0), joined))
+                    : CompletableFuture.completedFuture(joined.data());
         });
     }
 
@@ -97,13 +98,17 @@ public final class CpuService {
         String what = "the upload of " + type + number;
         return session.run(info -> submit(what, Blocks.startUpload(type, number)).thenCompose(answer -> {
             long id = Blocks.started(answer).id();
-            return Session.later(uploadPart(what, id, new Writer())).handle((block, failure) ->
-                    submit(what, Blocks.upload(Pdu.END_UPLOAD, id)).handle((end, ignored) -> {
-                        if (failure != null) {
-                            throw new java.util.concurrent.CompletionException(Core.cause(failure));
-                        }
-                        return block;
-                    })).thenCompose(ended -> ended);
+            return Session.later(uploadPart(what, id, new Writer())).handle((block, failure) -> {
+                if (failure != null) {
+                    session.undecoded(failure); // Now: the answer to the end of the upload is another message.
+                }
+                return submit(what, Blocks.upload(Pdu.END_UPLOAD, id)).handle((end, ignored) -> {
+                    if (failure != null) {
+                        throw new java.util.concurrent.CompletionException(Core.cause(failure));
+                    }
+                    return block;
+                });
+            }).thenCompose(ended -> ended);
         }));
     }
 

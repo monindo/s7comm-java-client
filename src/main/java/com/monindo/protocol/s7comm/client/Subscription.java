@@ -92,7 +92,12 @@ public final class Subscription implements AutoCloseable {
             end();
             return this;
         }
-        subscriber.values(answer.data());
+        try {
+            subscriber.values(answer.data());
+        } catch (MalformedMessageException e) {
+            end(); // The CPU started it: without this, it sends its messages until the connection ends.
+            throw e;
+        }
         session.subscribe(id, subscriber);
         return this;
     }

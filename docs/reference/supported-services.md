@@ -27,7 +27,7 @@ Reference. What this version does, and what it does not do.
 | Data blocks without optimized access | Yes | Yes |
 | Markers, inputs, outputs | Yes | Yes. The program can overwrite outputs in each cycle |
 | Periphery | Yes | Yes |
-| Timers, counters | No | The client refuses the write before it sends anything |
+| Timers, counters | Yes | No: the client refuses the write before it sends anything |
 
 ## S7comm-plus: `S7PlusClient`
 

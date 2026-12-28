@@ -97,6 +97,22 @@ class CpuServicesTest {
     }
 
     @Test
+    @Requirement({"REQ-UD-003"})
+    void theNextPartIsAskedInTheLongFormWhateverTheSequenceNumberIs() {
+        SystemStatusList list = new SystemStatusList(0x0011, 0, List.of(S7Data.of(new byte[28]), S7Data.of(new byte[28])));
+        S7Data all = StatusLists.encode(list);
+        cpu.services = q -> {
+            boolean first = q.parameters().length() == 8;
+            S7Data part = first ? all.slice(0, 20) : all.slice(20, all.length() - 20);
+            return List.of(UserData.decode(q).answer(0, part, first).pdu(q.reference()));
+        };
+        assertThat(get(client.readStatusList(0x0011, 0))).isEqualTo(list);
+        assertThat(cpu.jobs).extracting(q -> q.parameters().hex()).containsExactly("0001120411440100",
+                "000112081244010000000000");
+        assertThat(cpu.jobs.get(1).data().hex()).isEqualTo("0a000000");
+    }
+
+    @Test
     @Requirement({"REQ-UD-004", "SEC-RES-001"})
     void anAnswerThatNeverEndsIsBounded() {
         cpu.services = q -> List.of(UserData.decode(q).answer(1, S7Data.of(new byte[400]), true).pdu(q.reference()));

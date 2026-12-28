@@ -14,6 +14,7 @@ import com.monindo.protocol.s7comm.ReturnCode;
 import com.monindo.protocol.s7comm.S7Address;
 import com.monindo.protocol.s7comm.S7Area;
 import com.monindo.protocol.s7comm.S7Data;
+import com.monindo.protocol.s7comm.BlockType;
 import com.monindo.protocol.s7comm.S7ErrorException;
 import com.monindo.protocol.s7comm.S7ItemException;
 import com.monindo.protocol.s7comm.S7TimeoutException;
@@ -468,9 +469,13 @@ class S7ClientTest {
             get(client.connect());
             cpu.push(new Pdu(Pdu.USER_DATA, 0, 0, S7Data.ofHex("0100101000000300"), S7Data.empty()));
             cpu.push(new Pdu(Pdu.USER_DATA, 0, 0, S7Data.ofHex("000112081204110100000000"), S7Data.ofHex("0a000000")));
+            // Neither its parameters nor its data are those of user data: nobody waits for it, so it is dropped too.
+            cpu.push(new Pdu(Pdu.USER_DATA, 0, 0, S7Data.ofHex("000113081204110100000000"), S7Data.empty()));
+            cpu.push(new Pdu(Pdu.USER_DATA, 0, 0, S7Data.ofHex("000112081204030100000000"), S7Data.ofHex("ff0900050102")));
             cpu.push(new Pdu(Pdu.ACK_DATA, 99, 0, S7Data.ofHex("0401"), S7Data.empty()));
             await(DiagnosticEvent.Type.SECURITY_UNMATCHED);
             assertThat(client.statistics().count(DiagnosticEvent.Type.SECURITY_UNEXPECTED)).isEqualTo(2);
+            assertThat(client.statistics().count(DiagnosticEvent.Type.SECURITY_MALFORMED)).isEqualTo(2);
             get(client.read("DB1.DBB0"));
             assertThat(cpu.connects).hasSize(1);
         }
@@ -623,8 +628,8 @@ class S7ClientTest {
     }
 
     @Test
-    @Requirement({"REQ-CYC-001"})
-    void subscriptionsThatCannotStart() {
+    @Requirement({"REQ-CYC-001", "REQ-CYC-003"})
+    void subscriptionsThatCannotStart() throws Exception {
         try (S7Client client = quick().build()) {
             Duration second = Duration.ofSeconds(1);
             for (List<String> l : List.of(List.<String>of(), List.of("MB0"), List.of("DB1.DBB65536"),
@@ -641,6 +646,21 @@ class S7ClientTest {
             cpu.services = job -> List.of(UserData.decode(job).refuse(0x8104).pdu(job.reference()));
             assertThat(failure(client.subscribe(one, second, r -> { })))
                     .isInstanceOf(com.monindo.protocol.s7comm.S7ErrorException.class);
+            // The CPU starts it, but its first values do not fit: the client asks the CPU to end it.
+            cpu.jobs.clear();
+            cpu.services = job -> {
+                UserData u = UserData.decode(job);
+                S7Data data = u.subfunction() == Cyclic.CHANGES ? S7Data.ofHex("0002") : S7Data.empty();
+                return List.of(u.answer(9, data, false).pdu(job.reference()));
+            };
+            assertThat(failure(client.subscribe(one, second, r -> { }))).isInstanceOf(MalformedMessageException.class);
+            for (int i = 0; i < 500 && cpu.jobs.size() < 2; i++) {
+                Thread.sleep(10);
+            }
+            UserData end = UserData.decode(cpu.jobs.get(1));
+            assertThat(end.subfunction()).isEqualTo(Cyclic.END);
+            assertThat(end.data().hex()).isEqualTo("0509");
+            assertThat(cpu.connects).hasSize(1);
         }
     }
 
@@ -685,5 +705,44 @@ class S7ClientTest {
             assertThat(events).filteredOn(e -> e.type() == DiagnosticEvent.Type.SECURITY_MALFORMED).singleElement()
                     .satisfies(e -> assertThat(e.detail()).contains("(report "));
         }
+    }
+
+    /** The end of an upload is another message: the report holds the part that does not decode. */
+    @Test
+    void anomalyReportOfAnUploadHoldsTheWrongPart() throws Exception {
+        List<String> reports = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.logging.Handler handler = new java.util.logging.Handler() {
+            @Override
+            public void publish(java.util.logging.LogRecord r) {
+                reports.add(new java.util.logging.SimpleFormatter().formatMessage(r));
+            }
+
+            @Override
+            public void flush() {
+            }
+
+            @Override
+            public void close() {
+            }
+        };
+        java.util.logging.Logger logger = java.util.logging.Logger.getLogger("com.monindo.protocol.s7comm.anomaly");
+        logger.addHandler(handler);
+        cpu.services = q -> List.of(switch (q.function()) {
+            case Pdu.START_UPLOAD -> q.answer(0, S7Data.ofHex("1d000100000000070730303031303030"), S7Data.empty());
+            case Pdu.UPLOAD -> q.answer(0, S7Data.ofHex("1e00"), S7Data.ofHex("00ca00fb0102")); // 202 octets announced, 2 sent.
+            default -> q.answer(0, S7Data.ofHex("1f"), S7Data.empty());
+        });
+        try (S7Client client = quick().anomalyReports(true).build()) {
+            assertThat(failure(client.uploadBlock(BlockType.DB, 1))).isInstanceOf(MalformedMessageException.class);
+            await(DiagnosticEvent.Type.SECURITY_MALFORMED);
+            for (int i = 0; i < 200 && reports.isEmpty(); i++) {
+                Thread.sleep(10);
+            }
+        } finally {
+            logger.removeHandler(handler);
+        }
+        assertThat(events).filteredOn(e -> e.type() == DiagnosticEvent.Type.SECURITY_MALFORMED).hasSize(1);
+        assertThat(cpu.jobs.get(cpu.jobs.size() - 1).function()).isEqualTo(Pdu.END_UPLOAD);
+        assertThat(reports).singleElement().satisfies(r -> assertThat(r).contains("function-1e").doesNotContain("function-1f"));
     }
 }
