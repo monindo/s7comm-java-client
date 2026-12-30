@@ -2,11 +2,11 @@
 
 Reference. What the client was tested against. No test on a physical CPU took place yet.
 
-Last complete run: version 0.2.1, on 2026-12-28.
+Last complete run: version 0.2.2, on 2026-12-30.
 
 ## Classic S7
 
-The client ran 21 checks against each of five independent S7 servers, on 2026-12-28. The checks cover the connection, reads,
+The client ran 21 checks against each of five independent S7 servers, on 2026-12-30. The checks cover the connection, reads,
 writes, watches, status lists, the clock and block lists.
 
 | Server | Passed | The others |
@@ -21,7 +21,7 @@ The client also passes the 21 checks against s7comm-java-server.
 
 ## S7comm-plus
 
-The client passes every check against each server of this table, on 2026-12-28. The checks cover the certificate, the password, the
+The client passes every check against each server of this table, on 2026-12-30. The checks cover the certificate, the password, the
 list of the variables, reads, writes, subscriptions, the clock and the state.
 
 | Server | Passwords |

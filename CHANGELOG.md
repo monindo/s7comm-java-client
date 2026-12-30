@@ -2,6 +2,11 @@
 
 The most important changes of each version, the most recent first.
 
+## 0.2.2 - 2026-12-30
+
+- The code of `s7comm-client` itself did not change. The change below comes from s7comm-java-common 0.2.2.
+- An I/O thread that ends on an error now gives a `HANDLER_ERROR` event, "the I/O thread ended". Before, its channels closed without an event.
+
 ## 0.2.1 - 2026-12-26
 
 - Fix: when a part of an uploaded block does not decode, the anomaly report holds this part. Before, it held the answer to the end of the
